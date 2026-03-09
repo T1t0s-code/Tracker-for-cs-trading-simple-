@@ -94,6 +94,18 @@ async def reject_if_not_admin(update: Update) -> bool:
     return True
 
 
+def cancel_markup() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        [[InlineKeyboardButton("Cancel", callback_data="global_cancel")]]
+    )
+
+
+def with_cancel_rows(markup: InlineKeyboardMarkup) -> InlineKeyboardMarkup:
+    rows = [list(row) for row in markup.inline_keyboard]
+    rows.append([InlineKeyboardButton("Cancel", callback_data="global_cancel")])
+    return InlineKeyboardMarkup(rows)
+
+
 def main_menu_markup() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         [
@@ -272,7 +284,6 @@ async def send_history_text(target_message):
             text += f" | profit {profit:.2f}€"
         lines.append(text)
 
-    # avoid huge messages
     chunk = []
     current_len = 0
     for line in lines:
@@ -327,13 +338,16 @@ async def send_profit_text(target_message):
 
 
 async def ask_buy_platform(target):
-    await target.reply_text("Buy platform?", reply_markup=platform_markup("buyplatform"))
+    await target.reply_text(
+        "Buy platform?",
+        reply_markup=with_cancel_rows(platform_markup("buyplatform"))
+    )
     return ADD_BUY_PLATFORM
 
 
 async def start_add_from_message(message, context):
     context.user_data.clear()
-    await message.reply_text("Skin name?")
+    await message.reply_text("Skin name?", reply_markup=cancel_markup())
     return ADD_ITEM
 
 
@@ -348,8 +362,14 @@ async def start_sell_from_message(message, context):
     for i, row in enumerate(rows, start=1):
         lines.append(format_trade_open_short(row, i))
 
-    await message.reply_text("\n".join(lines), reply_markup=open_trade_select_markup(rows, "sellpick"))
-    await message.reply_text("Click a button or type the trade number, for example: 1")
+    await message.reply_text(
+        "\n".join(lines),
+        reply_markup=with_cancel_rows(open_trade_select_markup(rows, "sellpick"))
+    )
+    await message.reply_text(
+        "Click a button or type the trade number, for example: 1",
+        reply_markup=cancel_markup()
+    )
     context.user_data["sell_options"] = [row[0] for row in rows]
     return SELL_SELECT
 
@@ -364,8 +384,14 @@ async def start_edit_from_message(message, context):
     for i, row in enumerate(rows, start=1):
         lines.append(format_trade_short(row, i))
 
-    await message.reply_text("\n".join(lines), reply_markup=all_trade_select_markup(rows, "editpick"))
-    await message.reply_text("Click a button or type the trade number, for example: 1")
+    await message.reply_text(
+        "\n".join(lines),
+        reply_markup=with_cancel_rows(all_trade_select_markup(rows, "editpick"))
+    )
+    await message.reply_text(
+        "Click a button or type the trade number, for example: 1",
+        reply_markup=cancel_markup()
+    )
     context.user_data["edit_options"] = [row[0] for row in rows]
     return EDIT_SELECT
 
@@ -380,8 +406,14 @@ async def start_delete_from_message(message, context):
     for i, row in enumerate(rows, start=1):
         lines.append(format_trade_short(row, i))
 
-    await message.reply_text("\n".join(lines), reply_markup=all_trade_select_markup(rows, "deletepick"))
-    await message.reply_text("Click a button or type the trade number, for example: 1")
+    await message.reply_text(
+        "\n".join(lines),
+        reply_markup=with_cancel_rows(all_trade_select_markup(rows, "deletepick"))
+    )
+    await message.reply_text(
+        "Click a button or type the trade number, for example: 1",
+        reply_markup=cancel_markup()
+    )
     context.user_data["delete_options"] = [row[0] for row in rows]
     return DELETE_SELECT
 
@@ -415,6 +447,18 @@ async def cancel(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
     context.user_data.clear()
     await update.message.reply_text("Cancelled.")
+    return ConversationHandler.END
+
+
+async def global_cancel_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if await reject_if_not_admin(update):
+        return ConversationHandler.END
+
+    context.user_data.clear()
+    await query.message.reply_text("Cancelled.")
     return ConversationHandler.END
 
 
@@ -462,13 +506,13 @@ async def addtrade(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def add_item(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["item"] = update.message.text.strip()
-    await update.message.reply_text("Float?")
+    await update.message.reply_text("Float?", reply_markup=cancel_markup())
     return ADD_FLOAT
 
 
 async def add_float(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["float"] = update.message.text.strip()
-    await update.message.reply_text("Wear?", reply_markup=wear_markup())
+    await update.message.reply_text("Wear?", reply_markup=with_cancel_rows(wear_markup()))
     return ADD_WEAR
 
 
@@ -476,18 +520,24 @@ async def add_wear(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     context.user_data["wear"] = query.data.replace("wear_", "")
-    await query.message.reply_text("Buy price € ?")
+    await query.message.reply_text("Buy price € ?", reply_markup=cancel_markup())
     return ADD_BUY_PRICE
 
 
 async def add_buy_price(update: Update, context: ContextTypes.DEFAULT_TYPE):
     value = parse_float_price(update.message.text)
     if value is None:
-        await update.message.reply_text("Invalid price. Type a number like 45 or 45.50")
+        await update.message.reply_text(
+            "Invalid price. Type a number like 45 or 45.50",
+            reply_markup=cancel_markup()
+        )
         return ADD_BUY_PRICE
 
     context.user_data["buy_price"] = value
-    await update.message.reply_text("Buy date?", reply_markup=date_choice_markup("buydate"))
+    await update.message.reply_text(
+        "Buy date?",
+        reply_markup=with_cancel_rows(date_choice_markup("buydate"))
+    )
     return ADD_BUY_DATE_CHOICE
 
 
@@ -500,14 +550,17 @@ async def add_buy_date_choice(update: Update, context: ContextTypes.DEFAULT_TYPE
         context.user_data["buy_date"] = datetime.today().strftime("%Y-%m-%d")
         return await ask_buy_platform(query.message)
 
-    await query.message.reply_text("Type buy date as YYYY-MM-DD")
+    await query.message.reply_text("Type buy date as YYYY-MM-DD", reply_markup=cancel_markup())
     return ADD_BUY_DATE_MANUAL
 
 
 async def add_buy_date_manual(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
     if not is_valid_date(text):
-        await update.message.reply_text("Invalid date. Type it as YYYY-MM-DD")
+        await update.message.reply_text(
+            "Invalid date. Type it as YYYY-MM-DD",
+            reply_markup=cancel_markup()
+        )
         return ADD_BUY_DATE_MANUAL
 
     context.user_data["buy_date"] = text
@@ -574,13 +627,19 @@ async def sell(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def sell_select_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
     if not text.isdigit():
-        await update.message.reply_text("Type the trade number shown in the list, for example: 1")
+        await update.message.reply_text(
+            "Type the trade number shown in the list, for example: 1",
+            reply_markup=cancel_markup()
+        )
         return SELL_SELECT
 
     number = int(text)
     options = context.user_data.get("sell_options", [])
     if number < 1 or number > len(options):
-        await update.message.reply_text("Invalid number. Type one of the shown numbers.")
+        await update.message.reply_text(
+            "Invalid number. Type one of the shown numbers.",
+            reply_markup=cancel_markup()
+        )
         return SELL_SELECT
 
     trade_id = options[number - 1]
@@ -588,7 +647,7 @@ async def sell_select_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     row = get_trade_by_id(trade_id)
     await update.message.reply_text(f"Selected:\n{format_trade_short(row)}")
-    await update.message.reply_text("Sale price € ?")
+    await update.message.reply_text("Sale price € ?", reply_markup=cancel_markup())
     return SELL_PRICE
 
 
@@ -601,18 +660,24 @@ async def sell_select_button(update: Update, context: ContextTypes.DEFAULT_TYPE)
 
     row = get_trade_by_id(trade_id)
     await query.message.reply_text(f"Selected:\n{format_trade_short(row)}")
-    await query.message.reply_text("Sale price € ?")
+    await query.message.reply_text("Sale price € ?", reply_markup=cancel_markup())
     return SELL_PRICE
 
 
 async def sell_price(update: Update, context: ContextTypes.DEFAULT_TYPE):
     value = parse_float_price(update.message.text)
     if value is None:
-        await update.message.reply_text("Invalid price. Type a number like 60 or 60.50")
+        await update.message.reply_text(
+            "Invalid price. Type a number like 60 or 60.50",
+            reply_markup=cancel_markup()
+        )
         return SELL_PRICE
 
     context.user_data["sell_price"] = value
-    await update.message.reply_text("Sale date?", reply_markup=date_choice_markup("selldate"))
+    await update.message.reply_text(
+        "Sale date?",
+        reply_markup=with_cancel_rows(date_choice_markup("selldate"))
+    )
     return SELL_DATE_CHOICE
 
 
@@ -622,21 +687,30 @@ async def sell_date_choice(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     if query.data == "selldate_today":
         context.user_data["sell_date"] = datetime.today().strftime("%Y-%m-%d")
-        await query.message.reply_text("Sale platform?", reply_markup=platform_markup("sellplatform"))
+        await query.message.reply_text(
+            "Sale platform?",
+            reply_markup=with_cancel_rows(platform_markup("sellplatform"))
+        )
         return SELL_PLATFORM
 
-    await query.message.reply_text("Type sale date as YYYY-MM-DD")
+    await query.message.reply_text("Type sale date as YYYY-MM-DD", reply_markup=cancel_markup())
     return SELL_DATE_MANUAL
 
 
 async def sell_date_manual(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
     if not is_valid_date(text):
-        await update.message.reply_text("Invalid date. Type it as YYYY-MM-DD")
+        await update.message.reply_text(
+            "Invalid date. Type it as YYYY-MM-DD",
+            reply_markup=cancel_markup()
+        )
         return SELL_DATE_MANUAL
 
     context.user_data["sell_date"] = text
-    await update.message.reply_text("Sale platform?", reply_markup=platform_markup("sellplatform"))
+    await update.message.reply_text(
+        "Sale platform?",
+        reply_markup=with_cancel_rows(platform_markup("sellplatform"))
+    )
     return SELL_PLATFORM
 
 
@@ -687,13 +761,16 @@ async def edit(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def edit_select_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
     if not text.isdigit():
-        await update.message.reply_text("Type the trade number shown in the list, for example: 1")
+        await update.message.reply_text(
+            "Type the trade number shown in the list, for example: 1",
+            reply_markup=cancel_markup()
+        )
         return EDIT_SELECT
 
     number = int(text)
     options = context.user_data.get("edit_options", [])
     if number < 1 or number > len(options):
-        await update.message.reply_text("Invalid number.")
+        await update.message.reply_text("Invalid number.", reply_markup=cancel_markup())
         return EDIT_SELECT
 
     trade_id = options[number - 1]
@@ -721,6 +798,7 @@ async def ask_edit_field(message):
             [InlineKeyboardButton("Sell Price", callback_data="editfield_sell_price")],
             [InlineKeyboardButton("Sell Date", callback_data="editfield_sell_date")],
             [InlineKeyboardButton("Sell Platform", callback_data="editfield_sell_platform")],
+            [InlineKeyboardButton("Cancel", callback_data="global_cancel")],
         ]
     )
     await message.reply_text("Which field do you want to edit?", reply_markup=keyboard)
@@ -735,16 +813,24 @@ async def edit_field(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data["edit_field"] = field
 
     if field == "wear":
-        await query.message.reply_text("Choose new wear:", reply_markup=wear_markup())
-        context.user_data["edit_waiting_wear"] = True
+        await query.message.reply_text(
+            "Choose new wear:",
+            reply_markup=with_cancel_rows(wear_markup())
+        )
         return EDIT_VALUE
 
     if field in ("buy_platform", "sell_platform"):
         prefix = "editplatformbuy" if field == "buy_platform" else "editplatformsell"
-        await query.message.reply_text("Choose new platform:", reply_markup=platform_markup(prefix))
+        await query.message.reply_text(
+            "Choose new platform:",
+            reply_markup=with_cancel_rows(platform_markup(prefix))
+        )
         return EDIT_VALUE
 
-    await query.message.reply_text(f"Type new value for {field}:")
+    await query.message.reply_text(
+        f"Type new value for {field}:",
+        reply_markup=cancel_markup()
+    )
     return EDIT_VALUE
 
 
@@ -761,13 +847,13 @@ async def edit_value(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if field in ("buy_price", "sell_price"):
         parsed = parse_float_price(value)
         if parsed is None:
-            await update.message.reply_text("Invalid price. Type a number.")
+            await update.message.reply_text("Invalid price. Type a number.", reply_markup=cancel_markup())
             return EDIT_VALUE
         value = parsed
 
     if field in ("buy_date", "sell_date"):
         if not is_valid_date(value):
-            await update.message.reply_text("Invalid date. Type as YYYY-MM-DD")
+            await update.message.reply_text("Invalid date. Type as YYYY-MM-DD", reply_markup=cancel_markup())
             return EDIT_VALUE
 
     con = db()
@@ -824,13 +910,16 @@ async def delete(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def delete_select_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     text = update.message.text.strip()
     if not text.isdigit():
-        await update.message.reply_text("Type the trade number shown in the list, for example: 1")
+        await update.message.reply_text(
+            "Type the trade number shown in the list, for example: 1",
+            reply_markup=cancel_markup()
+        )
         return DELETE_SELECT
 
     number = int(text)
     options = context.user_data.get("delete_options", [])
     if number < 1 or number > len(options):
-        await update.message.reply_text("Invalid number.")
+        await update.message.reply_text("Invalid number.", reply_markup=cancel_markup())
         return DELETE_SELECT
 
     trade_id = options[number - 1]
@@ -842,6 +931,7 @@ async def delete_select_text(update: Update, context: ContextTypes.DEFAULT_TYPE)
             [
                 [InlineKeyboardButton("Yes, delete", callback_data="delete_yes")],
                 [InlineKeyboardButton("No, cancel", callback_data="delete_no")],
+                [InlineKeyboardButton("Cancel", callback_data="global_cancel")],
             ]
         ),
     )
@@ -861,6 +951,7 @@ async def delete_select_button(update: Update, context: ContextTypes.DEFAULT_TYP
             [
                 [InlineKeyboardButton("Yes, delete", callback_data="delete_yes")],
                 [InlineKeyboardButton("No, cancel", callback_data="delete_no")],
+                [InlineKeyboardButton("Cancel", callback_data="global_cancel")],
             ]
         ),
     )
@@ -910,7 +1001,10 @@ def main():
             ADD_BUY_DATE_MANUAL: [MessageHandler(filters.TEXT & ~filters.COMMAND, add_buy_date_manual)],
             ADD_BUY_PLATFORM: [CallbackQueryHandler(add_buy_platform, pattern=r"^buyplatform_(csfloat|skinport)$")],
         },
-        fallbacks=[CommandHandler("cancel", cancel)],
+        fallbacks=[
+            CommandHandler("cancel", cancel),
+            CallbackQueryHandler(global_cancel_button, pattern=r"^global_cancel$"),
+        ],
         allow_reentry=True,
     )
 
@@ -929,7 +1023,10 @@ def main():
             SELL_DATE_MANUAL: [MessageHandler(filters.TEXT & ~filters.COMMAND, sell_date_manual)],
             SELL_PLATFORM: [CallbackQueryHandler(sell_platform, pattern=r"^sellplatform_(csfloat|skinport)$")],
         },
-        fallbacks=[CommandHandler("cancel", cancel)],
+        fallbacks=[
+            CommandHandler("cancel", cancel),
+            CallbackQueryHandler(global_cancel_button, pattern=r"^global_cancel$"),
+        ],
         allow_reentry=True,
     )
 
@@ -945,11 +1042,17 @@ def main():
             ],
             EDIT_FIELD: [CallbackQueryHandler(edit_field, pattern=r"^editfield_")],
             EDIT_VALUE: [
-                CallbackQueryHandler(edit_value_callbacks, pattern=r"^(wear_(FN|MW|FT|WW|BS)|editplatformbuy_(csfloat|skinport)|editplatformsell_(csfloat|skinport))$"),
+                CallbackQueryHandler(
+                    edit_value_callbacks,
+                    pattern=r"^(wear_(FN|MW|FT|WW|BS)|editplatformbuy_(csfloat|skinport)|editplatformsell_(csfloat|skinport))$"
+                ),
                 MessageHandler(filters.TEXT & ~filters.COMMAND, edit_value),
             ],
         },
-        fallbacks=[CommandHandler("cancel", cancel)],
+        fallbacks=[
+            CommandHandler("cancel", cancel),
+            CallbackQueryHandler(global_cancel_button, pattern=r"^global_cancel$"),
+        ],
         allow_reentry=True,
     )
 
@@ -965,7 +1068,10 @@ def main():
             ],
             DELETE_CONFIRM: [CallbackQueryHandler(delete_confirm, pattern=r"^delete_(yes|no)$")],
         },
-        fallbacks=[CommandHandler("cancel", cancel)],
+        fallbacks=[
+            CommandHandler("cancel", cancel),
+            CallbackQueryHandler(global_cancel_button, pattern=r"^global_cancel$"),
+        ],
         allow_reentry=True,
     )
 
@@ -978,6 +1084,7 @@ def main():
     app.add_handler(sell_conv)
     app.add_handler(edit_conv)
     app.add_handler(delete_conv)
+    app.add_handler(CallbackQueryHandler(global_cancel_button, pattern=r"^global_cancel$"))
     app.add_handler(
         CallbackQueryHandler(
             menu_buttons,
