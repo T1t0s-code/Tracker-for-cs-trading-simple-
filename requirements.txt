@@ -1,3 +1,1 @@
-BOT_TOKEN = your_bot_token
-ADMIN_ID = your_telegram_id
-DB_PATH = /data/bot.db
+python-telegram-bot==20.7
